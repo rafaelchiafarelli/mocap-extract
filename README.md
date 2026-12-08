@@ -25,17 +25,47 @@ recorder (mocap-capture) ──files + Harpia ZeroMQ events──▶ mocap-extra
 It writes `extract/` in the take folder: synced videos, calibration, 2D/3D
 data, `index.json` (`ExtractIndex`) and `quality.json`/`quality.md`.
 
-## How it's used (planned)
+## How it's used
 
 ```bash
-mocap-extract watch      # long-running: processes takes as they arrive
+mocap-extract align TAKE_DIR   # alignment: extract/synced/<role>.mp4 for every camera
+mocap-extract calibrate TAKE_DIR [--max-error-px 1.0]   # CALIBRATION take -> <session>/calibration/calibration.toml
+mocap-extract body TAKE_DIR    # PERFORMANCE take -> FreeMoCap 3D in extract/freemocap/ (a FreeMoCap recording folder)
+mocap-extract watch            # planned, long-running: processes takes as they arrive
 ```
 
 Every step can also be run by hand on one take.
 
+## Development
+
+```bash
+make venv     # python3.12 venv in .venv, installs the package and FreeMoCap 1.8.2
+make fixtures # FreeMoCap's test recording, used by the body tests (not committed)
+make test     # full suite
+.venv/bin/mocap-extract --version
+```
+
+FreeMoCap's headless entry point is
+`freemocap.core_processes.process_motion_capture_videos.process_recording_headless`
+(pass `run_blender=False, make_jupyter_notebook=False`). Two quirks of 1.8.2:
+
+- Importing it while the root logger already has handlers fails with a circular
+  import. Import FreeMoCap before configuring logging, or in its own process.
+- Importing it with no handlers installs its own TRACE-level console handler
+  and writes a log file under `~/freemocap_data/logs_info_and_settings/`.
+
 ## Status
 
-Planned, no code yet. It starts once `mocap-contracts` v0.1.0 is released.
-Plan: [`initiatives/baseline/`](initiatives/baseline/baseline.md). Dependencies
-(FreeMoCap 1.8.2, CUDA 12.8 torch for the RTX 4080):
+bootstrap done: package skeleton, CLI, FreeMoCap environment (Python 3.12,
+torch 2.8.0+cu128, `mocap-contracts` v0.8.0) and take intake
+(`mocap_extract.intake`: `check_file`, `take_state`).
+alignment done: `alignment.compute_alignment` (offset and drift per camera) and
+`resample.resample_role` (`extract/synced/<role>.mp4` at 30 fps, nearest frame,
+warns past 33.3 ms), run on one take with `mocap-extract align`.
+calibration/1 done: `calibration.calibrate` (FreeMoCap ChArUco calibration of a
+CALIBRATION take, board from `take.json`, reprojection error overall and per
+camera), run with `mocap-extract calibrate`; calibration/2 done (the still board is the
+ground plane). body/1 done: `body.track_role` (2D, one camera) and
+`body.reconstruct` (3D), run with `mocap-extract body`. Plan:
+[`initiatives/baseline/`](initiatives/baseline/baseline.md). Dependencies:
 `mocap-studio/DEPENDENCIES.md`.
